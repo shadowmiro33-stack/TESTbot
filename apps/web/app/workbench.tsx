@@ -503,7 +503,15 @@ const FILTERS: Array<[string, string]> = [
   ["PASS", "통과"],
 ];
 const PAGE = 30;
-type Ticket = { title: string; status: string; statusLabel: string; markdown: string };
+type Ticket = {
+  title: string;
+  status: string;
+  statusLabel: string;
+  markdown: string;
+  /** 연결된 Redmine 일감. inherited = 이전 실패에서 등록한 일감(이번 결과는 아직 댓글 안 남김) */
+  tracker: { issueId: string; issueUrl: string | null; inherited: boolean } | null;
+  integrations?: { redmine: boolean; slack: boolean };
+};
 
 /** 실행이 끝난 뒤 결과를 하나씩 확인하고, 사람이 O/F/NT 로 확정하는 화면 */
 export function RunResults({ runId, onChanged, onError }: { runId: string; onChanged?: () => void; onError: (m: string) => void }) {
@@ -530,6 +538,18 @@ export function RunResults({ runId, onChanged, onError }: { runId: string; onCha
         return next;
       });
       onError((e as Error).message);
+    }
+  };
+  const [registering, setRegistering] = useState<string | null>(null);
+  const registerRedmine = async (id: string) => {
+    setRegistering(id);
+    try {
+      await request(`/api/results/${id}/redmine`, { method: "POST" });
+      await loadTicket(id);
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setRegistering(null);
     }
   };
   const copyTicket = async (id: string, text: string) => {
@@ -701,6 +721,29 @@ export function RunResults({ runId, onChanged, onError }: { runId: string; onCha
                               <button type="button" className="ticketBtn" onClick={() => void copyTicket(row.id, t.markdown)}>
                                 {copied === row.id ? "복사됨" : "복사"}
                               </button>
+                            </div>
+                            <div className="ticketTracker">
+                              {t.tracker && !t.tracker.inherited ? (
+                                <span>
+                                  Redmine 등록됨:{" "}
+                                  {t.tracker.issueUrl ? (
+                                    <a href={t.tracker.issueUrl} target="_blank" rel="noreferrer">
+                                      #{t.tracker.issueId}
+                                    </a>
+                                  ) : (
+                                    `#${t.tracker.issueId}`
+                                  )}
+                                </span>
+                              ) : t.integrations?.redmine ? (
+                                <>
+                                  {t.tracker?.inherited && <span>이전 실패에서 등록한 일감 #{t.tracker.issueId} 이(가) 있습니다.</span>}
+                                  <button type="button" className="ticketBtn" disabled={registering === row.id} onClick={() => void registerRedmine(row.id)}>
+                                    {registering === row.id ? "등록 중…" : t.tracker?.inherited ? `#${t.tracker.issueId} 에 댓글 남기기` : "Redmine 에 등록"}
+                                  </button>
+                                </>
+                              ) : (
+                                <span className="hint">Redmine 연동을 켜면 여기서 바로 일감으로 등록할 수 있습니다 (.env 의 REDMINE_URL · REDMINE_API_KEY · REDMINE_PROJECT_ID).</span>
+                              )}
                             </div>
                             <pre className="ticketBody">{t.markdown}</pre>
                           </>

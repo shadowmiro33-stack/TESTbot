@@ -13,7 +13,7 @@ import { AppiumClient } from '@autohands/browser-runner';
 import { saveGeneratedCases } from './analysis.js';
 import { buildSuiteResultFile, buildSuiteReview, importDesignedSuite, importSuite, refineSuiteWithAI } from './suites.js';
 import { describeJob, processJob } from './jobs.js';
-import { buildTicketForResult, buildTicketsForRun, ticketsToMarkdown } from './handoff.js';
+import { buildTicketForResult, buildTicketsForRun, integrations, registerTicketToRedmine, ticketsToMarkdown } from './handoff.js';
 import {
   authConfigFromEnv, clearLoginFailures, clearedCookie, isAuthenticated, loginBlocked, recordLoginFailure, sessionCookie, verifyToken
 } from './auth.js';
@@ -509,7 +509,22 @@ app.patch('/api/results/:id', async (request) => {
 /** 개발 전달 티켓: 실패 결과 하나를 재현 조건·순서·기대/실제·재검수 방법이 담긴 Markdown 으로 */
 app.get('/api/results/:id/ticket', async (request) => {
   const { id } = request.params as { id: string };
-  return buildTicketForResult(id);
+  // 서버 안의 파일 경로는 내보내지 않음
+  const { screenshotPaths: _paths, ...ticket } = await buildTicketForResult(id);
+  return { ...ticket, integrations: integrations() };
+});
+
+/** 연동 상태 (Redmine·Slack 설정 여부만 — 주소·키는 내보내지 않음) */
+app.get('/api/integrations', async () => integrations());
+
+/** 실패 결과를 Redmine 일감으로 등록 (이전 실패에서 등록한 일감이 있으면 그 일감에 댓글) */
+app.post('/api/results/:id/redmine', async (request) => {
+  const { id } = request.params as { id: string };
+  try {
+    return await registerTicketToRedmine(id);
+  } catch (error) {
+    throw app.httpErrors.badRequest((error as Error).message);
+  }
 });
 
 /** 실행의 실패 항목 전체 티켓 (Markdown 파일) */

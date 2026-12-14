@@ -228,6 +228,9 @@ model TestResult {
   manualResult ResultStatus?
   manualNote String?
   reviewedAt DateTime?
+  /// 이슈 트래커(Redmine)에 등록·연결된 일감 번호와 주소 (개발 전달)
+  trackerIssueId String?
+  trackerIssueUrl String?
   createdAt DateTime @default(now())
   artifacts Artifact[]
   issue Issue?

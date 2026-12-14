@@ -1726,3 +1726,13 @@ button.secondary,
   overflow: auto;
   margin: 0;
 }
+
+.ticketTracker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  margin-bottom: 6px;
+}
+.ticketTracker a { color: #4f46e5; font-weight: 700; }
