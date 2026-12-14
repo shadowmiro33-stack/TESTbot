@@ -47,3 +47,4 @@ export type DiscoveryResult = { pages: DiscoveredPage[]; networkEndpoints: Array
 export * from './sheet.js';
 export * from './queue.js';
 export * from './concurrency.js';
+export * from './handoff.js';

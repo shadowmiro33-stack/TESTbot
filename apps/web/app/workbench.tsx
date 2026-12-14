@@ -503,6 +503,7 @@ const FILTERS: Array<[string, string]> = [
   ["PASS", "통과"],
 ];
 const PAGE = 30;
+type Ticket = { title: string; status: string; statusLabel: string; markdown: string };
 
 /** 실행이 끝난 뒤 결과를 하나씩 확인하고, 사람이 O/F/NT 로 확정하는 화면 */
 export function RunResults({ runId, onChanged, onError }: { runId: string; onChanged?: () => void; onError: (m: string) => void }) {
@@ -514,6 +515,32 @@ export function RunResults({ runId, onChanged, onError }: { runId: string; onCha
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [zoom, setZoom] = useState<string | null>(null);
+  // 개발 전달 티켓 (결과 ID → 티켓)
+  const [tickets, setTickets] = useState<Record<string, Ticket | "loading">>({});
+  const [copied, setCopied] = useState<string | null>(null);
+  const loadTicket = async (id: string) => {
+    setTickets((t) => ({ ...t, [id]: "loading" }));
+    try {
+      const ticket = await request<Ticket>(`/api/results/${id}/ticket`);
+      setTickets((t) => ({ ...t, [id]: ticket }));
+    } catch (e) {
+      setTickets((t) => {
+        const next = { ...t };
+        delete next[id];
+        return next;
+      });
+      onError((e as Error).message);
+    }
+  };
+  const copyTicket = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(id);
+      setTimeout(() => setCopied((c) => (c === id ? null : c)), 1800);
+    } catch {
+      onError("복사하지 못했습니다. 아래 내용을 직접 선택해 복사하세요.");
+    }
+  };
 
   const load = useMemo(
     () => async () => {
@@ -547,6 +574,12 @@ export function RunResults({ runId, onChanged, onError }: { runId: string; onCha
         body: JSON.stringify({ manualResult, manualNote: notes[row.id] ?? row.manualNote ?? undefined }),
       });
       await load();
+      // 판정이 바뀌면 티켓 내용(판정·메모)도 달라지므로 다시 만들게 함
+      setTickets((t) => {
+        const next = { ...t };
+        delete next[row.id];
+        return next;
+      });
       onChanged?.();
     } catch (e) {
       onError((e as Error).message);
@@ -649,6 +682,32 @@ export function RunResults({ runId, onChanged, onError }: { runId: string; onCha
                       </button>
                     )}
                   </div>
+                  {final === "FAIL" && (
+                    <div className="ticketBox">
+                      {(() => {
+                        const t = tickets[row.id];
+                        if (!t)
+                          return (
+                            <button type="button" className="ticketBtn" onClick={() => void loadTicket(row.id)}>
+                              개발 전달 티켓 만들기
+                            </button>
+                          );
+                        if (t === "loading") return <span className="hint">티켓을 만드는 중…</span>;
+                        return (
+                          <>
+                            <div className="ticketHead">
+                              <span className={`ticketStatus ${t.status.toLowerCase()}`}>{t.statusLabel}</span>
+                              <b>{t.title}</b>
+                              <button type="button" className="ticketBtn" onClick={() => void copyTicket(row.id, t.markdown)}>
+                                {copied === row.id ? "복사됨" : "복사"}
+                              </button>
+                            </div>
+                            <pre className="ticketBody">{t.markdown}</pre>
+                          </>
+                        );
+                      })()}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

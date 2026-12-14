@@ -5,6 +5,7 @@ import { AppSession, ExecutionSession, type AppTarget, type RunCase } from '@aut
 import { assertSafeTarget, decryptSecret, getEncryptionKey, isForbiddenRequestUrl, maskSecretText, targetPolicyFromEnv } from '@autohands/core';
 import { runWithConcurrency } from '@autohands/shared';
 import { prisma } from './db.js';
+import { notifyRunFinished } from './handoff.js';
 
 const artifactRoot = path.resolve(process.env.ARTIFACT_ROOT ?? './artifacts');
 /** 한 실행(run) 안에서 동시에 수행할 케이스 수. 대상 서비스 부하를 고려해 조정하세요. */
@@ -165,10 +166,12 @@ export async function executeRun(runId: string, onlyCaseIds?: string[]) {
     }
 
     // 취소된 실행을 COMPLETED 로 덮어쓰지 않도록 RUNNING 상태일 때만 완료 처리
-    await prisma.testRun.updateMany({
+    const done = await prisma.testRun.updateMany({
       where: { id: runId, status: 'RUNNING' },
       data: { status: 'COMPLETED', finishedAt: new Date() }
     });
+    // 완료 알림 (SLACK_WEBHOOK_URL 설정 시). 알림 실패는 실행 결과에 영향을 주지 않음
+    if (done.count > 0) await notifyRunFinished(runId);
   } catch (error) {
     await failRun(runId, `실행 중 오류: ${errorMessage(error)}`);
     throw error;

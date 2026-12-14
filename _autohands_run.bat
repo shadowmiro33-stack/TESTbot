@@ -18,7 +18,7 @@ node scripts\wait-port.mjs 5432 300 >> "%LOG%" 2>&1
 echo [exit %errorlevel%] >> "%LOG%"
 
 echo ===== STEP db-push ===== >> "%LOG%"
-call %PNPM% db:push --skip-generate >> "%LOG%" 2>&1
+call %PNPM% db:push >> "%LOG%" 2>&1
 echo [exit %errorlevel%] >> "%LOG%"
 
 echo ===== STEP playwright ===== >> "%LOG%"

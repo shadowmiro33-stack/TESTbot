@@ -1665,3 +1665,64 @@ button.secondary,
   padding: 1px 5px;
   font-size: 11.5px;
 }
+/* 개발 전달 티켓 */
+.versionInput {
+  border: 1px solid #ccd4de;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  width: 130px;
+}
+.ticketBox {
+  margin-top: 10px;
+  border-top: 1px dashed var(--line);
+  padding-top: 10px;
+}
+.ticketBtn {
+  border: 1px solid #c7d2fe;
+  background: #fff;
+  color: #4f46e5;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ticketHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.ticketHead b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.ticketStatus {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: #eef2ff;
+  color: #4f46e5;
+}
+.ticketStatus.recurring { background: #fdf3e2; color: #b45309; }
+.ticketStatus.fixed_verified { background: #e7f7ee; color: var(--mint-dark); }
+.ticketStatus.still_failing { background: #fdecec; color: var(--coral); }
+.ticketBody {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font: 10.5px/1.6 "DM Mono", monospace;
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+}

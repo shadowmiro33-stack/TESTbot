@@ -71,6 +71,7 @@ type Run = {
   id: string;
   status: string;
   mode: string;
+  version?: string | null;
   error?: string | null;
   createdAt: string;
   startedAt?: string;
@@ -143,6 +144,7 @@ export default function Home() {
     mode: "SMOKE",
     target: "WEB" as "WEB" | "ANDROID" | "IOS",
     appId: "",
+    version: "",
   });
   const currentEnv = selected?.environments.find((e) => e.id === selectedEnvId) ?? selected?.environments[0];
   const currentEnvIsApp = APP_PLATFORMS.has(currentEnv?.platform ?? "");
@@ -294,6 +296,8 @@ export default function Home() {
         retest && run
           ? await request<Run>(`/api/runs/${run.id}/retest-fails`, {
               method: "POST",
+              // 수정본 버전을 적으면 티켓의 재검수 기록에 남음
+              body: JSON.stringify({ version: form.version.trim() || undefined }),
             })
           : await request<Run>(`/api/projects/${selected.id}/runs`, {
               method: "POST",
@@ -303,6 +307,7 @@ export default function Home() {
                 suiteId: suiteId || undefined,
                 sheets: suiteId ? sheets : undefined,
                 mode: form.mode,
+                version: form.version.trim() || undefined,
               }),
             });
       setRun(next);
@@ -871,6 +876,14 @@ export default function Home() {
                     <option>REGRESSION</option>
                     <option>FULL_MATRIX</option>
                   </select>
+                  <input
+                    className="versionInput"
+                    value={form.version}
+                    onChange={(e) => setForm({ ...form, version: e.target.value })}
+                    placeholder="배포 버전 (선택)"
+                    title="검수하는 배포 버전·빌드 번호. 개발 전달 티켓과 재검수 기록에 남습니다."
+                    maxLength={80}
+                  />
                   <button
                     className="secondary"
                     disabled={!!busy || analyzing || runActive || currentEnvIsApp}
@@ -1086,7 +1099,12 @@ export default function Home() {
                           <Download /> 전체 ZIP
                         </a>
                         {(counts.FAIL ?? 0) > 0 && (
-                          <button onClick={() => void startRun(true)}>
+                          <a href={`${API}/api/runs/${run.id}/tickets.md`} title="실패 항목을 재현 조건·순서·기대/실제 결과가 담긴 티켓으로 내려받습니다 (Jira·Slack 에 붙여 넣기)">
+                            <Download /> 개발 전달 티켓
+                          </a>
+                        )}
+                        {(counts.FAIL ?? 0) > 0 && (
+                          <button onClick={() => void startRun(true)} title="같은 계정·같은 순서로 실패 항목만 다시 실행합니다. 수정본 버전을 상단 '배포 버전'에 적어 두세요.">
                             <RefreshCw /> FAIL 재테스트
                           </button>
                         )}

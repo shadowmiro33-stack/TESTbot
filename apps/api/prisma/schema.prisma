@@ -182,6 +182,8 @@ model TestRun {
   /// 시나리오 시트 중 일부 시트만 실행할 때 시트 이름 목록 (비어 있으면 전체)
   sheetFilter String[] @default([])
   mode RunMode
+  /// 검수한 배포 버전·빌드 번호 (실행할 때 입력, 개발 전달 티켓과 재검수 기록에 남김)
+  version String?
   status RunStatus @default(QUEUED)
   /// 실행 전체가 실패한 원인 (로그인 실패, 워커 반복 중단 등)
   error String?

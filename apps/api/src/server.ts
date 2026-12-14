@@ -13,6 +13,7 @@ import { AppiumClient } from '@autohands/browser-runner';
 import { saveGeneratedCases } from './analysis.js';
 import { buildSuiteResultFile, buildSuiteReview, importDesignedSuite, importSuite, refineSuiteWithAI } from './suites.js';
 import { describeJob, processJob } from './jobs.js';
+import { buildTicketForResult, buildTicketsForRun, ticketsToMarkdown } from './handoff.js';
 import {
   authConfigFromEnv, clearLoginFailures, clearedCookie, isAuthenticated, loginBlocked, recordLoginFailure, sessionCookie, verifyToken
 } from './auth.js';
@@ -399,7 +400,9 @@ app.post('/api/projects/:id/runs', async (request, reply) => {
     credentialId: z.string().optional(),
     suiteId: z.string().optional(),
     sheets: z.array(z.string().max(200)).max(50).optional(),
-    mode: z.enum(['SMOKE', 'REGRESSION', 'FULL_MATRIX', 'FAIL_RETEST']).default('SMOKE')
+    mode: z.enum(['SMOKE', 'REGRESSION', 'FULL_MATRIX', 'FAIL_RETEST']).default('SMOKE'),
+    /** 검수하는 배포 버전·빌드 번호 (선택) */
+    version: z.string().trim().max(80).optional()
   }).parse(request.body);
   await assertNoActiveWork(id, '테스트 실행');
   const env = await prisma.environment.findFirst({ where: { id: body.environmentId, projectId: id }, select: { platform: true } });
@@ -418,7 +421,8 @@ app.post('/api/projects/:id/runs', async (request, reply) => {
       credentialId: body.credentialId,
       suiteId: body.suiteId,
       sheetFilter: body.suiteId ? body.sheets ?? [] : [],
-      mode: body.mode
+      mode: body.mode,
+      version: body.version || null
     }
   });
   await dispatch({ type: 'RUN', runId: run.id });
@@ -502,6 +506,32 @@ app.patch('/api/results/:id', async (request) => {
   });
 });
 
+/** 개발 전달 티켓: 실패 결과 하나를 재현 조건·순서·기대/실제·재검수 방법이 담긴 Markdown 으로 */
+app.get('/api/results/:id/ticket', async (request) => {
+  const { id } = request.params as { id: string };
+  return buildTicketForResult(id);
+});
+
+/** 실행의 실패 항목 전체 티켓 (Markdown 파일) */
+app.get('/api/runs/:id/tickets.md', async (request, reply) => {
+  const id = runIdParam(request.params);
+  await prisma.testRun.findUniqueOrThrow({ where: { id }, select: { id: true } });
+  const tickets = await buildTicketsForRun(id);
+  return reply
+    .header('Content-Disposition', `attachment; filename="QA_TICKETS_${id}.md"`)
+    .type('text/markdown; charset=utf-8')
+    .send(ticketsToMarkdown(tickets));
+});
+
+/** 실행의 실패 항목 티켓 상태 요약 (신규/계속/재검수 통과/재검수 실패) */
+app.get('/api/runs/:id/tickets', async (request) => {
+  const id = runIdParam(request.params);
+  const tickets = await buildTicketsForRun(id);
+  const counts: Record<string, number> = {};
+  for (const t of tickets) counts[t.status] = (counts[t.status] ?? 0) + 1;
+  return { total: tickets.length, counts, items: tickets.map((t) => ({ resultId: t.resultId, title: t.title, status: t.status, statusLabel: t.statusLabel })) };
+});
+
 /** 스크린샷 보기 (artifactRoot 안의 이미지 파일만) */
 app.get('/api/artifacts/:id/file', async (request, reply) => {
   const { id } = request.params as { id: string };
@@ -536,6 +566,8 @@ app.post('/api/runs/:id/retest-fails', async (request, reply) => {
   });
   if (!source.results.length) throw app.httpErrors.badRequest('재테스트할 FAIL 케이스가 없습니다.');
   await assertNoActiveWork(source.projectId, '테스트 실행');
+  // 재검수하는 배포 버전 (수정본 버전을 적으면 티켓의 재검수 기록에 남음)
+  const retest = z.object({ version: z.string().trim().max(80).optional() }).parse(request.body ?? {});
 
   const run = await prisma.testRun.create({
     data: {
@@ -543,7 +575,8 @@ app.post('/api/runs/:id/retest-fails', async (request, reply) => {
       environmentId: source.environmentId,
       credentialId: source.credentialId,
       suiteId: source.suiteId,
-      mode: 'FAIL_RETEST'
+      mode: 'FAIL_RETEST',
+      version: retest.version || null
     }
   });
   await dispatch({ type: 'RUN', runId: run.id, onlyCaseIds: source.results.map((r) => r.testCaseId) });
